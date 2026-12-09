@@ -110,8 +110,9 @@ body.dark .brand{color:var(--text)}
 .hero{gap:.9rem;padding:1.1rem 1rem 1.2rem;border-radius:18px}.logo{width:76px;height:76px;border-radius:14px}.hero h1{font-size:1.2rem}.hero .zh{font-size:.95rem}.hero .sub{font-size:.7rem}
 .toolbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.toolbar>*{flex:0 0 auto}.tip{display:none}
 audio{flex:1 1 100%}
-.cols{display:block}.col{display:none;padding:1.3rem 1.15rem}.col.show{display:block}
-.mobile-toggle{display:flex;justify-content:center}
+.cols{display:block;touch-action:pan-y pinch-zoom}.col{display:none;padding:1.3rem 1.15rem}.col.show{display:block}
+.mobile-toggle{display:flex;justify-content:center;position:sticky;top:var(--bar-h,54px);z-index:90;padding:.35rem 0}
+.mobile-toggle .seg{box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .event{grid-template-columns:1fr}
 }
 </style>
@@ -324,7 +325,32 @@ const size = d => { S.scale=Math.max(80,Math.min(150,S.scale+d)); document.docum
 $('plus').onclick=()=>size(10); $('minus').onclick=()=>size(-10);
 $('dark').onclick=()=>{ const on=document.body.classList.toggle('dark'); $('dark').textContent=on?'☀️ Light Mode':'🌙 Dark Mode'; };
 ['En','Zh'].forEach(k=>$('l'+k).onclick=()=>{ au.pause(); S.lang=k.toLowerCase(); $('lEn').classList.toggle('on',S.lang==='en'); $('lZh').classList.toggle('on',S.lang==='zh'); loadAudio(); render(); });
-['Left','Right'].forEach(k=>$('show'+k).onclick=()=>['Left','Right'].forEach(o=>{ $(o.toLowerCase()).classList.toggle('show',o===k); $('show'+o).classList.toggle('on',o===k); }));
+// Phones show one column at a time: tap the buttons or swipe, as in the War and Peace readers.
+function showCol(side){
+  const from=$(side==='Left'?'right':'left'), to=$(side.toLowerCase());
+  if(to.classList.contains('show')) return;
+  // keep the reader's place: remember the paragraph at the top of the screen
+  const edge=document.querySelector('.mobile-toggle').getBoundingClientRect().bottom, wasBelow=from.getBoundingClientRect().top<edge;
+  const at=wasBelow && [...from.querySelectorAll('p[data-n]')].find(p=>p.getBoundingClientRect().bottom>edge+20);
+  const top=at && at.getBoundingClientRect().top;
+  ['Left','Right'].forEach(o=>{ $(o.toLowerCase()).classList.toggle('show',o===side); $('show'+o).classList.toggle('on',o===side); });
+  $('pop').style.display='none';
+  const same=at && to.querySelector(`p[data-n="${at.dataset.n}"]`);
+  if(same) scrollBy({top:same.getBoundingClientRect().top-top, behavior:'instant'});
+  else if(wasBelow) scrollBy({top:to.getBoundingClientRect().top-edge-8, behavior:'instant'});
+}
+['Left','Right'].forEach(k=>$('show'+k).onclick=()=>showCol(k));
+let swipe=null;
+const cols=document.querySelector('.cols');
+cols.addEventListener('touchstart',e=>{ swipe=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()}:null; },{passive:true});
+cols.addEventListener('touchend',e=>{
+  if(!swipe || window.innerWidth>700 || !getSelection().isCollapsed) return;
+  const dx=e.changedTouches[0].clientX-swipe.x, dy=e.changedTouches[0].clientY-swipe.y, quick=Date.now()-swipe.t<600;
+  swipe=null;
+  if(quick && Math.abs(dx)>=60 && Math.abs(dx)>Math.abs(dy)*1.5) showCol(dx<0?'Right':'Left');
+},{passive:true});
+const barHeight=()=>document.documentElement.style.setProperty('--bar-h',document.querySelector('.top-bar').offsetHeight+'px');
+barHeight(); addEventListener('resize',barHeight);
 $('prev').onclick=()=>{ if(S.sec) go(S.sec-1); else openChapter(S.ch-1, BOOK[S.ch-1].sections.length-1); $('tabs').scrollIntoView(); };
 $('next').onclick=()=>{ if(S.sec<D.sections.length-1) go(S.sec+1); else openChapter(S.ch+1); $('tabs').scrollIntoView(); };
 $('who').onclick=()=>showDrawer("👥 Who's Who <span class='credit'>(so far)</span>", soFar('people').map(p=>`<div class="item"><b>${p[0]}</b> <span lang="zh">${p[1]}</span><br>${esc(p[2])}</div>`).join(''));
